@@ -1,0 +1,17 @@
+﻿name: CI
+on: [push, pull_request]
+jobs:
+  phpcs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.1"
+          coverage: none
+      - name: Install Composer deps
+        run: |
+          if [ -f composer.json ]; then composer install --no-interaction --prefer-dist; fi
+      - name: Run PHPCS
+        run: |
+          if [ -f vendor/bin/phpcs ]; then vendor/bin/phpcs -p; else echo "No phpcs"; fi
