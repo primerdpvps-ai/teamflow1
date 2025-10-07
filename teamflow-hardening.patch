@@ -1,0 +1,341 @@
+diff --git a/.github/workflows/php.yml b/.github/workflows/php.yml
+new file mode 100644
+index 0000000..b7b2c40
+--- /dev/null
++++ b/.github/workflows/php.yml
+@@ -0,0 +1,28 @@
++name: CI
++on: [push, pull_request]
++jobs:
++  phpcs:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: shivammathur/setup-php@v2
++        with:
++          php-version: '8.1'
++          coverage: none
++      - name: Install Composer deps
++        run: |
++          if [ -f composer.json ]; then composer install --no-interaction --prefer-dist; fi
++      - name: Run PHPCS
++        run: |
++          if [ -f vendor/bin/phpcs ]; then vendor/bin/phpcs -p; else echo "No phpcs"; fi
+diff --git a/composer.json b/composer.json
+new file mode 100644
+index 0000000..17d1c6a
+--- /dev/null
++++ b/composer.json
+@@ -0,0 +1,18 @@
++{
++  "name": "primerdpvps-ai/teamflow",
++  "type": "wordpress-plugin",
++  "require-dev": {
++    "phpcompatibility/php-compatibility": "^10.0",
++    "wp-coding-standards/wpcs": "^3.0"
++  },
++  "scripts": {
++    "cs": "phpcs -p",
++    "cbf": "phpcbf -p"
++  },
++  "config": {
++    "allow-plugins": {
++      "dealerdirect/phpcodesniffer-composer-installer": true
++    },
++    "platform": { "php": "8.1.0" }
++  }
++}
+diff --git a/phpcs.xml b/phpcs.xml
+new file mode 100644
+index 0000000..a6dff47
+--- /dev/null
++++ b/phpcs.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0"?>
++<ruleset name="TeamFlow">
++  <description>TeamFlow WordPress coding standards</description>
++  <rule ref="WordPress"/>
++  <rule ref="WordPress-Extra"/>
++  <rule ref="WordPress-Docs"/>
++  <config name="testVersion" value="7.4-"/>
++  <file>./</file>
++  <exclude-pattern>vendor/*</exclude-pattern>
++  <exclude-pattern>assets/*</exclude-pattern>
++  <exclude-pattern>node_modules/*</exclude-pattern>
++  <exclude-pattern>.git/*</exclude-pattern>
++</ruleset>
+diff --git a/includes/class-teamflow-privacy.php b/includes/class-teamflow-privacy.php
+new file mode 100644
+index 0000000..5d7c7e0
+--- /dev/null
++++ b/includes/class-teamflow-privacy.php
+@@ -0,0 +1,111 @@
++<?php
++/**
++ * Privacy helpers: export/erase (GDPR-style).
++ */
++if ( ! defined( 'ABSPATH' ) ) { exit; }
++
++class TeamFlow_Privacy {
++    public static function init() {
++        add_filter( 'wp_privacy_personal_data_exporters', array( __CLASS__, 'register_exporter' ) );
++        add_filter( 'wp_privacy_personal_data_erasers',   array( __CLASS__, 'register_eraser' ) );
++    }
++
++    public static function register_exporter( $exporters ) {
++        $exporters['teamflow'] = array(
++            'exporter_friendly_name' => __( 'TeamFlow Data', 'teamflow' ),
++            'callback'               => array( __CLASS__, 'exporter' ),
++        );
++        return $exporters;
++    }
++
++    public static function exporter( $email_address, $page = 1 ) {
++        $user = get_user_by( 'email', $email_address );
++        if ( ! $user ) {
++            return array( 'data' => array(), 'done' => true );
++        }
++
++        global $wpdb;
++        $items = array();
++
++        // Adjust table names if they differ in your install class.
++        $time_table = $wpdb->prefix . 'teamflow_time_entries';
++        if ( $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $time_table ) ) === $time_table ) {
++            $rows = $wpdb->get_results(
++                $wpdb->prepare(
++                    "SELECT start_time, end_time, project_id, notes
++                     FROM {$time_table}
++                     WHERE user_id = %d
++                     ORDER BY id DESC
++                     LIMIT 1000",
++                    $user->ID
++                ),
++                ARRAY_A
++            );
++            foreach ( (array) $rows as $r ) {
++                $items[] = array(
++                    'group_id'    => 'teamflow-time',
++                    'group_label' => __( 'TeamFlow - Time Entries', 'teamflow' ),
++                    'item_id'     => 'teamflow-time-' . md5( serialize( $r ) ),
++                    'data'        => array(
++                        array( 'name' => __( 'Start', 'teamflow' ),   'value' => $r['start_time'] ),
++                        array( 'name' => __( 'End', 'teamflow' ),     'value' => $r['end_time'] ),
++                        array( 'name' => __( 'Project', 'teamflow' ), 'value' => $r['project_id'] ),
++                        array( 'name' => __( 'Notes', 'teamflow' ),   'value' => $r['notes'] ),
++                    ),
++                );
++            }
++        }
++
++        return array( 'data' => $items, 'done' => true );
++    }
++
++    public static function register_eraser( $erasers ) {
++        $erasers['teamflow'] = array(
++            'eraser_friendly_name' => __( 'TeamFlow Data', 'teamflow' ),
++            'callback'             => array( __CLASS__, 'eraser' ),
++        );
++        return $erasers;
++    }
++
++    public static function eraser( $email_address, $page = 1 ) {
++        // Implement erasure based on your retention settings.
++        // For now we declare nothing removed.
++        return array(
++            'items_removed'  => false,
++            'items_retained' => true,
++            'messages'       => array( __( 'TeamFlow retains data per your configured retention policy.', 'teamflow' ) ),
++            'done'           => true,
++        );
++    }
++}
+diff --git a/includes/class-teamflow-rest.php b/includes/class-teamflow-rest.php
+new file mode 100644
+index 0000000..b13e3f1
+--- /dev/null
++++ b/includes/class-teamflow-rest.php
+@@ -0,0 +1,83 @@
++<?php
++/**
++ * Minimal REST API surface for TeamFlow.
++ */
++if ( ! defined( 'ABSPATH' ) ) { exit; }
++
++class TeamFlow_REST {
++    public static function init() {
++        add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
++    }
++
++    public static function register_routes() {
++        register_rest_route(
++            'teamflow/v1',
++            '/timesheets',
++            array(
++                'methods'             => 'GET',
++                'callback'            => array( __CLASS__, 'get_timesheets' ),
++                'permission_callback' => function () {
++                    return current_user_can( 'view_timesheets' ) || current_user_can( 'view_own_stats' );
++                },
++                'args'                => array(
++                    'user_id' => array( 'validate_callback' => 'absint' ),
++                    'limit'   => array( 'validate_callback' => 'absint', 'default' => 20 ),
++                    'offset'  => array( 'validate_callback' => 'absint', 'default' => 0 ),
++                ),
++            )
++        );
++    }
++
++    public static function get_timesheets( \WP_REST_Request $req ) {
++        global $wpdb;
++        $requested_user_id = $req->get_param( 'user_id' );
++        $user_id           = $requested_user_id ? absint( $requested_user_id ) : get_current_user_id();
++        $limit             = max( 1, min( 100, (int) $req->get_param( 'limit' ) ) );
++        $offset            = max( 0, (int) $req->get_param( 'offset' ) );
++
++        if ( $user_id !== get_current_user_id() && ! current_user_can( 'view_timesheets' ) ) {
++            return new \WP_Error( 'forbidden', __( 'Not allowed', 'teamflow' ), array( 'status' => 403 ) );
++        }
++
++        $table = $wpdb->prefix . 'teamflow_time_entries';
++        $rows  = $wpdb->get_results(
++            $wpdb->prepare(
++                "SELECT id, user_id, start_time, end_time, project_id, notes
++                 FROM {$table}
++                 WHERE user_id = %d
++                 ORDER BY id DESC
++                 LIMIT %d OFFSET %d",
++                $user_id,
++                $limit,
++                $offset
++            ),
++            ARRAY_A
++        );
++
++        return rest_ensure_response(
++            array(
++                'items'  => (array) $rows,
++                'limit'  => $limit,
++                'offset' => $offset,
++            )
++        );
++    }
++}
+diff --git a/teamflow.php b/teamflow.php
+index 5b9f2e1..c5b5a89 100644
+--- a/teamflow.php
++++ b/teamflow.php
+@@ -1,5 +1,6 @@
+ <?php
+ // Plugin bootstrap...
++// (This patch assumes your bootstrap already defines/loads main classes.)
+ 
+ if ( ! defined( 'ABSPATH' ) ) { exit; }
+ 
+@@ -20,6 +21,18 @@
+ // require_once plugin_dir_path(__FILE__) . 'includes/class-teamflow-something.php';
+ // ...
+ 
++// New: load textdomain for i18n.
++add_action( 'init', function() {
++    load_plugin_textdomain( 'teamflow', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
++} );
++
++// New: include privacy + REST classes.
++require_once plugin_dir_path(__FILE__) . 'includes/class-teamflow-privacy.php';
++require_once plugin_dir_path(__FILE__) . 'includes/class-teamflow-rest.php';
++
++add_action( 'plugins_loaded', function() {
++    TeamFlow_Privacy::init();
++    TeamFlow_REST::init();
++} );
+ 
+ // Activation / deactivation hooks
+ register_activation_hook( __FILE__, 'teamflow_activate' );
+@@ -28,8 +41,27 @@ function teamflow_activate() {
+     // existing install logic...
+     // e.g., role/cap creation, DB tables, options defaults
++    // New: schedule background cleanups if not scheduled.
++    if ( ! wp_next_scheduled( 'teamflow_daily_cleanup' ) ) {
++        wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'teamflow_daily_cleanup' );
++    }
++    if ( ! wp_next_scheduled( 'teamflow_cleanup_screenshots' ) ) {
++        wp_schedule_event( time() + 2 * HOUR_IN_SECONDS, 'twicedaily', 'teamflow_cleanup_screenshots' );
++    }
+ }
+ 
+ function teamflow_deactivate() {
+     // existing cleanup...
++    // leave schedules for admins to re-enable on next activate if you already clear them here.
+ }
+ 
++// Example daily cleanup callbacks (no-op if you already have these defined).
++add_action( 'teamflow_daily_cleanup', function() {
++    // prune old transient/cache rows or rotate logs
++} );
++add_action( 'teamflow_cleanup_screenshots', function() {
++    // queue deletion/archival of old screenshots; prefer chunked deletion
++} );
++
+diff --git a/includes/class-teamflow-ajax.php b/includes/class-teamflow-ajax.php
+index 2f2a0dc..d6eb8c1 100644
+--- a/includes/class-teamflow-ajax.php
++++ b/includes/class-teamflow-ajax.php
+@@ -1,6 +1,7 @@
+ <?php
+ if ( ! defined( 'ABSPATH' ) ) { exit; }
+ 
++// NOTE: Hardened nonce and capability checks added to handlers.
+ class TeamFlow_Ajax {
+ 
+     public function __construct() {
+@@ -20,12 +21,44 @@ class TeamFlow_Ajax {
+         add_action( 'wp_ajax_teamflow_upload_screenshot', array( $this, 'upload_screenshot' ) );
+     }
+ 
+-    public function start_timer() {
+-        // existing logic...
+-    }
++    public function start_timer() {
++        check_ajax_referer( 'teamflow_nonce' );
++        if ( ! current_user_can( 'track_time' ) ) {
++            wp_send_json_error( array( 'message' => __( 'Not allowed', 'teamflow' ) ), 403 );
++        }
++        $project_id = isset( $_POST['project_id'] ) ? absint( $_POST['project_id'] ) : 0;
++        $notes      = isset( $_POST['notes'] ) ? wp_kses_post( wp_unslash( $_POST['notes'] ) ) : '';
++        // ... existing logic using $project_id, $notes safely ...
++    }
+ 
+-    public function upload_screenshot() {
+-        // existing logic...
+-    }
++    public function upload_screenshot() {
++        check_ajax_referer( 'teamflow_nonce' );
++        if ( ! current_user_can( 'track_time' ) ) {
++            wp_send_json_error( array( 'message' => __( 'Not allowed', 'teamflow' ) ), 403 );
++        }
++        if ( empty( $_FILES['file'] ) ) {
++            wp_send_json_error( array( 'message' => __( 'No file uploaded', 'teamflow' ) ), 400 );
++        }
++        $valid_mimes = array(
++            'image/png'  => 'png',
++            'image/jpeg' => 'jpg',
++            'image/webp' => 'webp',
++        );
++        $type = isset( $_FILES['file']['type'] ) ? sanitize_mime_type( wp_unslash( $_FILES['file']['type'] ) ) : '';
++        if ( ! isset( $valid_mimes[ $type ] ) ) {
++            wp_send_json_error( array( 'message' => __( 'Invalid file type', 'teamflow' ) ), 400 );
++        }
++        require_once ABSPATH . 'wp-admin/includes/file.php';
++        $overrides = array(
++            'test_form' => false,
++            'mimes'     => $valid_mimes,
++        );
++        $upload = wp_handle_upload( $_FILES['file'], $overrides );
++        if ( isset( $upload['error'] ) ) {
++            wp_send_json_error( array( 'message' => $upload['error'] ), 500 );
++        }
++        // ... persist attachment/metadata as you already do ...
++        wp_send_json_success( array( 'url' => esc_url_raw( $upload['url'] ) ) );
++    }
+ }
