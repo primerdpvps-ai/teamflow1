@@ -1,297 +1,165 @@
-# TeamFlow - WordPress Installation & Setup Guide
+# TeamFlow – WordPress Installation & Setup Guide
 
 ## Overview
-TeamFlow is a comprehensive team monitoring, time tracking, and payroll management system for WordPress. This guide will help you install and configure the plugin.
+TeamFlow is a comprehensive **team monitoring, time tracking, and payroll management system** for WordPress.  
+The latest release (**v1.1.0**) includes **privacy-compliance tools (GDPR export/erase), REST API endpoints, improved security for AJAX uploads, cron-based screenshot cleanup, and CI + coding-standards support**.
 
 ## File Structure
-
 ```
 teamflow/
-├── teamflow.php (Main plugin file)
+├── teamflow.php                 ← main plugin bootstrap
 ├── uninstall.php
-├── teamflow-debug.php
 ├── includes/
 │   ├── class-teamflow-logger.php
 │   ├── class-teamflow-database.php
 │   ├── class-teamflow-timer.php
 │   ├── class-teamflow-monitoring.php
 │   ├── class-teamflow-payroll.php
-│   ├── class-teamflow-ajax.php
-│   └── class-teamflow-shortcodes.php
-├── templates/
-│   ├── admin/
-│   │   ├── dashboard.php
-│   │   ├── team.php
-│   │   ├── timesheets.php
-│   │   ├── payroll.php
-│   │   ├── monitoring.php
-│   │   └── settings.php
-│   ├── employee/
-│   │   ├── my-time.php
-│   │   └── my-stats.php
-│   └── shortcodes/
-│       └── timer-widget.php
-├── assets/
-│   ├── css/
-│   │   ├── admin.css
-│   │   └── frontend.css
-│   └── js/
-│       ├── admin.js
-│       └── frontend.js
+│   ├── class-teamflow-ajax.php          ← AJAX handlers (now hardened)
+│   ├── class-teamflow-shortcodes.php
+│   ├── class-teamflow-privacy.php       ← NEW: GDPR exporter/eraser
+│   └── class-teamflow-rest.php          ← NEW: REST API endpoints
+├── templates/…                          ← admin / employee / shortcode views
+├── assets/css / assets/js
+├── .github/workflows/php.yml            ← NEW: CI (PHPCS check)
+├── composer.json / phpcs.xml            ← NEW: dev-tools & coding standards
 └── README.md
 ```
 
-## Installation Steps
+## Installation
 
-### 1. Upload Plugin Files
-1. Create a folder named `teamflow` in `/wp-content/plugins/`
-2. Upload all plugin files maintaining the directory structure above
-3. Ensure proper file permissions (644 for files, 755 for directories)
+### 1. Upload Plugin
+1. Create `/wp-content/plugins/teamflow/`
+2. Upload all files maintaining the directory structure above  
+3. Set permissions **644 for files / 755 for directories**
 
-### 2. Activate Plugin
-1. Go to WordPress Admin → Plugins
-2. Find "TeamFlow - Team Monitoring System"
-3. Click "Activate"
-4. The plugin will automatically create database tables and default settings
+### 2. Activate
+1. WP-Admin → **Plugins → Activate “TeamFlow – Team Monitoring System”**
+2. Activation creates DB tables, default settings, and schedules cleanup cron jobs
 
-### 3. Configure User Roles
-After activation, the plugin creates two custom roles:
-- **Team Manager**: Can view all monitoring, manage team, and process payroll
-- **Team Member**: Can track their own time and view personal stats
+### 3. Roles
+- **Team Manager** – manage team, payroll, monitoring, view timesheets  
+- **Team Member** – track own time, view personal stats  
+Assign roles in **Users → All Users → Edit → Role**
 
-To assign roles:
-1. Go to Users → All Users
-2. Edit a user
-3. Change their role to "Team Manager" or "Team Member"
-
-### 4. Set User Hourly Rates
-1. Go to Users → All Users
-2. Edit a user
-3. In the user profile, add a custom field:
-   - **Meta Key**: `teamflow_hourly_rate`
-   - **Meta Value**: e.g., `75.00`
-4. Save the user
+### 4. Hourly Rates
+Add user-meta in profile:
+```
+Meta Key: teamflow_hourly_rate
+Meta Value: 75.00
+```
 
 ## Configuration
 
-### Basic Settings
-Go to **TeamFlow → Settings** to configure:
+Open **TeamFlow → Settings** to configure:
 
-#### Screenshot Settings
-- **Interval**: How often screenshots are captured (1-60 minutes)
-- **Quality**: High, Medium, or Low
-- **Blur Sensitive Info**: Enable to automatically blur sensitive content
+### Screenshot Settings
+- **Interval** 1-60 min
+- **Quality** High / Medium / Low
+- **Blur Sensitive Info** toggle (on by default for privacy)
 
-#### Session Recording
-- **FPS**: Ultra-low (0.5), Low (1), Medium (5), or High (15)
-- **Session Type**: Daily or Hourly sessions
+### Session Recording
+- **FPS** Ultra-low (0.5) / Low (1) / Medium (5) / High (15)
+- **Session Type** Daily or Hourly
 
-#### Timer Settings
-- **Inactivity Threshold**: Auto-pause timer after X seconds (30-300)
-- **Auto-resume**: Automatically resume when activity detected
+### Timer & Activity
+- **Inactivity Threshold** 30-300 sec auto-pause
+- **Auto-resume** toggle
+- Track **keyboard**, **mouse**, **apps**, optional **URL history**
 
-#### Activity Tracking
-- Track keyboard activity
-- Track mouse activity
-- Track application usage
-- Track URL history (optional)
+### Payroll
+- **Pay Period:** Weekly / Bi-weekly / Monthly / Semi-monthly  
+- **Tax Rate:** default %  
+- **Auto-calculate Overtime**
 
-#### Payroll Settings
-- **Pay Period**: Weekly, Bi-weekly, Monthly, or Semi-monthly
-- **Tax Rate**: Default tax deduction percentage
-- **Auto-calculate Overtime**: Enable automatic overtime calculation
-
-#### Notifications
-- Low activity alerts
-- Idle time notifications
-- Daily summary emails
+### Notifications
+- Low-activity alerts  
+- Idle-time notifications  
+- Daily summary e-mails  
 - Payroll reminders
 
-## Using Shortcodes
-
-### Timer Widget
-Display a time tracking widget anywhere on your site:
-```
-[teamflow_timer]
-```
-
-With options:
-```
-[teamflow_timer show_projects="yes" show_stats="yes"]
-```
-
-### User Stats
-Display user statistics:
-```
-[teamflow_stats period="week"]
-```
-
-Options: `period="today|week|month|year"`
-
-### Timesheet
-Display recent time entries:
-```
-[teamflow_timesheet limit="10"]
-```
-
-### Full Dashboard (Frontend)
-Create a complete employee dashboard:
-```
-[teamflow_dashboard]
-```
+## Shortcodes
+| Shortcode | Purpose |
+|-----------|---------|
+| `[teamflow_timer]` | Embed timer widget |
+| `[teamflow_timer show_projects="yes" show_stats="yes"]` | Timer with extra UI |
+| `[teamflow_stats period="week"]` | User stats (`today|week|month|year`) |
+| `[teamflow_timesheet limit="10"]` | Show recent entries |
+| `[teamflow_dashboard]` | Full employee dashboard |
 
 ## Admin Pages
+- **Dashboard:** overview, real-time stats, activity feed  
+- **Team:** members list, status, live monitoring  
+- **Timesheets:** filters, CSV export, activity levels  
+- **Payroll:** generate/process payroll, CSV reports  
+- **Monitoring:** live screenshots, heat-maps, idle alerts  
+- **Settings:** all configuration + **Privacy & Security**  
+- **Debug Log:** (visible only when `WP_DEBUG` is true)
 
-### Dashboard
-- Overview of team activity
-- Real-time statistics
-- Activity feed
-- Quick actions
+## API Surface
 
-### Team
-- View all team members
-- See current status (active/idle/offline)
-- View individual stats and productivity
-- Live monitoring access
+### AJAX (authenticated + nonce-protected)
+- **Timer:** `teamflow_start_timer`, `teamflow_pause_timer`, `teamflow_stop_timer`, `teamflow_update_activity`
+- **Monitoring:** `teamflow_upload_screenshot`, `teamflow_get_screenshots`
+- **Data:** `teamflow_get_team_data`, `teamflow_get_user_stats`, `teamflow_get_timesheets`, `teamflow_get_payroll`
+- **Payroll:** `teamflow_generate_payroll`, `teamflow_process_payroll`, `teamflow_export_payroll`
 
-### Timesheets
-- View all time entries
-- Filter by employee, project, date range
-- Export to CSV
-- Activity level tracking
+### REST API  (NEW)
+All endpoints are under `…/wp-json/teamflow/v1/`
+- `GET /timesheets?user_id={id}&limit={n}&offset={n}`  
+  Requires `view_timesheets` or `view_own_stats` capability and WordPress auth.
 
-### Payroll
-- Generate payroll for any period
-- Process payments
-- View pending and processed payroll
-- Export payroll reports
-
-### Monitoring
-- Live view of active employees
-- Real-time screenshots
-- Activity heatmaps
-- Idle time alerts
-
-### Settings
-- Configure all system settings
-- Manage tracking preferences
-- Set up notifications
-- Privacy and security settings
-
-## API Endpoints (AJAX)
-
-All AJAX endpoints require authentication and nonce verification:
-
-### Timer Actions
-- `teamflow_start_timer` - Start time tracking
-- `teamflow_pause_timer` - Pause timer
-- `teamflow_stop_timer` - Stop and save entry
-- `teamflow_update_activity` - Update activity level
-
-### Data Retrieval
-- `teamflow_get_team_data` - Get team statistics
-- `teamflow_get_user_stats` - Get user statistics
-- `teamflow_get_timesheets` - Get timesheet entries
-- `teamflow_get_payroll` - Get payroll records
-
-### Monitoring
-- `teamflow_upload_screenshot` - Upload screenshot
-- `teamflow_get_screenshots` - Retrieve screenshots
-- `teamflow_log_activity` - Log keyboard/mouse activity
-
-### Payroll
-- `teamflow_generate_payroll` - Generate payroll for period
-- `teamflow_process_payroll` - Mark payroll as processed
-- `teamflow_export_payroll` - Export payroll CSV
+### Privacy / GDPR  (NEW)
+- Integrates with WP’s **Tools → Export/Erase Personal Data**
+- Exports time-entries per user; respects retention policy for erasure
 
 ## Database Tables
+1. `teamflow_time_entries` – time logs  
+2. `teamflow_screenshots` – stored screenshot refs  
+3. `teamflow_activity_logs` – keyboard/mouse/app usage  
+4. `teamflow_projects` – project list  
+5. `teamflow_payroll` – payroll records  
+6. `teamflow_user_settings` – per-user prefs
 
-The plugin creates 6 custom tables:
+## Security & Privacy
+1. **CSRF-safe:** all AJAX routes use `check_ajax_referer('teamflow_nonce')`
+2. **Role-based access:** `current_user_can()` enforced (e.g. `track_time`, `view_timesheets`)
+3. **Screenshot uploads:** MIME-whitelist (PNG/JPG/WebP) via `wp_handle_upload`
+4. **Prepared SQL statements** everywhere
+5. **Consent-aware:** screenshot/monitoring features default OFF until configured
+6. **Data export/erase:** through `TeamFlow_Privacy` for GDPR compliance
+7. **Encryption in transit:** use HTTPS for admin & AJAX endpoints
 
-1. **teamflow_time_entries**: Time tracking records
-2. **teamflow_screenshots**: Screenshot storage
-3. **teamflow_activity_logs**: Keyboard/mouse/app activity
-4. **teamflow_projects**: Project management
-5. **teamflow_payroll**: Payroll records
-6. **teamflow_user_settings**: User-specific settings
+## Performance
+- **Cron-based cleanup:** screenshots auto-pruned after X days (default 30)
+- **Indexed DB columns** on `user_id`, `start_time` for large datasets
+- **Object-cache aware** where supported
+- **Lazy-loaded screenshots**
 
-## Extending the Plugin
-
-### Adding Custom Reports
-Create custom report templates in `templates/admin/custom-reports.php`
-
-### Custom Activity Tracking
-Hook into activity logging:
-```php
-add_action('teamflow_log_activity', 'my_custom_activity_handler', 10, 3);
-```
-
-### Custom Payroll Calculations
-Filter payroll before saving:
-```php
-add_filter('teamflow_calculate_payroll', 'my_payroll_calculation', 10, 2);
-```
-
-### Adding Integrations
-Use WordPress hooks to integrate with other plugins:
-```php
-add_action('teamflow_timer_started', 'integrate_with_other_plugin');
-add_action('teamflow_payroll_processed', 'send_to_accounting_system');
-```
-
-## Security Considerations
-
-1. **Screenshots**: Stored in WordPress uploads directory with unique filenames
-2. **Activity Data**: Encrypted in transit via HTTPS
-3. **User Data**: Access controlled by WordPress capabilities
-4. **AJAX Requests**: Protected with nonce verification
-5. **SQL Queries**: All use prepared statements
-
-## Performance Optimization
-
-1. **Screenshot Cleanup**: Automatically removes screenshots older than 30 days
-2. **Database Indexing**: All tables properly indexed for fast queries
-3. **Caching**: Use object caching for frequently accessed data
-4. **Lazy Loading**: Screenshots loaded on demand
+## Developer Notes
+- **Hooks:**  
+  ```php
+  add_action('teamflow_timer_started', 'my_plugin_callback');
+  add_action('teamflow_payroll_processed', 'send_to_accounting');
+  add_action('teamflow_log_activity', 'my_custom_activity_handler', 10, 3);
+  add_filter('teamflow_calculate_payroll', 'my_payroll_calc', 10, 2);
+  ```
+- **Custom reports:** add templates under `templates/admin/custom-reports.php`
+- **Coding standards:** run `composer install && composer cs` (requires Composer + PHPCS/WPCS)
+- **CI:** GitHub Actions workflow `.github/workflows/php.yml` runs PHPCS on PRs
 
 ## Troubleshooting
+- **Timer won’t start:** check JS console, confirm user has `track_time` cap  
+- **Screenshot fails:** verify uploads dir perms & `upload_max_filesize`  
+- **Payroll empty:** ensure hourly rate set & entries exist  
+- **Activity not tracked:** confirm settings enabled and no JS blockers  
 
-### Timer Not Starting
-- Check JavaScript console for errors
-- Verify AJAX URL is correct
-- Ensure user has `track_time` capability
-
-### Screenshots Not Uploading
-- Check file upload permissions
-- Verify upload_max_filesize in php.ini
-- Check WordPress uploads directory permissions
-
-### Payroll Not Generating
-- Ensure user has hourly rate set
-- Verify date range has time entries
-- Check for completed time entries
-
-### Activity Not Tracking
-- Verify tracking settings are enabled
-- Check browser console for errors
-- Ensure JavaScript is not blocked
-
-## Support & Updates
-
-### Documentation
-Full documentation available at plugin documentation site
-
-### Updates
-Check for updates regularly in WordPress admin
-
-### Compatibility
-- WordPress 5.0+
-- PHP 7.4+
-- MySQL 5.6+
-- Modern browsers (Chrome, Firefox, Safari, Edge)
+## Requirements
+- **WordPress 5.0+** **PHP 7.4+** **MySQL 5.6+**  
+- Works in all modern browsers (Chrome, Firefox, Safari, Edge)
 
 ## License
 GPL v2 or later
 
 ## Credits
-Developed with WordPress best practices and security standards
+Developed following WordPress best-practice guidelines with a focus on security, privacy & performance.
